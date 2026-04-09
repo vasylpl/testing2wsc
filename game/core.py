@@ -4,34 +4,83 @@ from pathlib import Path
 import pygame
 
 
-# --- INITIALIZATION ---
-pygame.init()
-WIDTH, HEIGHT = 600, 900
-FPS = 60
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Soccer OOP Project")
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+class GameSettings:
+    def __init__(self):
+        self.width = 600
+        self.height = 900
+        self.fps = 60
+        self.pitch_margin = 15
+        self.goal_width = 90
+
+    @property
+    def goal_left(self):
+        return self.width // 2 - self.goal_width // 2
+
+    @property
+    def goal_right(self):
+        return self.width // 2 + self.goal_width // 2
+
+
+class ColorPalette:
+    def __init__(self):
+        self.bg = (10, 15, 20)
+        self.card = (30, 40, 50, 220)
+        self.text = (255, 255, 255)
+        self.accent = (255, 204, 0)
+        self.player = (0, 150, 255)
+        self.enemy = (255, 50, 50)
+
+
+class FontPack:
+    def __init__(self):
+        self.title = pygame.font.SysFont("Arial", 28, bold=True)
+        self.name = pygame.font.SysFont("Arial", 18, bold=True)
+        self.sub = pygame.font.SysFont("Arial", 14)
+        self.number = pygame.font.SysFont("Arial", 13, bold=True)
+        self.tag = pygame.font.SysFont("Arial", 12, bold=True)
+        self.goal = pygame.font.SysFont("Arial", 56, bold=True)
+        self.goal_sub = pygame.font.SysFont("Arial", 24, bold=True)
+
+
+class GameContext:
+    def __init__(self):
+        pygame.init()
+        self.settings = GameSettings()
+        self.colors = ColorPalette()
+        self.project_root = Path(__file__).resolve().parents[1]
+        self.screen = pygame.display.set_mode((self.settings.width, self.settings.height))
+        pygame.display.set_caption("Soccer OOP Project")
+        self.fonts = FontPack()
+
+
+CTX = GameContext()
+WIDTH, HEIGHT = CTX.settings.width, CTX.settings.height
+FPS = CTX.settings.fps
+screen = CTX.screen
+PROJECT_ROOT = CTX.project_root
 
 # --- FIELD ---
-PITCH_MARGIN = 15
-GOAL_WIDTH = 90
-GOAL_LEFT = WIDTH // 2 - GOAL_WIDTH // 2
-GOAL_RIGHT = WIDTH // 2 + GOAL_WIDTH // 2
+PITCH_MARGIN = CTX.settings.pitch_margin
+GOAL_WIDTH = CTX.settings.goal_width
+GOAL_LEFT = CTX.settings.goal_left
+GOAL_RIGHT = CTX.settings.goal_right
 
 # --- COLORS ---
-COLOR_BG = (10, 15, 20)
-COLOR_CARD = (30, 40, 50, 220)
-COLOR_TEXT = (255, 255, 255)
-COLOR_ACCENT = (255, 204, 0)
-COLOR_PLAYER = (0, 150, 255)
-COLOR_ENEMY = (255, 50, 50)
+COLOR_BG = CTX.colors.bg
+COLOR_CARD = CTX.colors.card
+COLOR_TEXT = CTX.colors.text
+COLOR_ACCENT = CTX.colors.accent
+COLOR_PLAYER = CTX.colors.player
+COLOR_ENEMY = CTX.colors.enemy
 
 # --- FONTS ---
-font_title = pygame.font.SysFont("Arial", 28, bold=True)
-font_name = pygame.font.SysFont("Arial", 18, bold=True)
-font_sub = pygame.font.SysFont("Arial", 14)
-font_number = pygame.font.SysFont("Arial", 13, bold=True)
-font_tag = pygame.font.SysFont("Arial", 12, bold=True)
+font_title = CTX.fonts.title
+font_name = CTX.fonts.name
+font_sub = CTX.fonts.sub
+font_number = CTX.fonts.number
+font_tag = CTX.fonts.tag
+font_goal = CTX.fonts.goal
+font_goal_sub = CTX.fonts.goal_sub
 
 
 class LevelBase:
@@ -83,7 +132,23 @@ class StormLevel(LevelBase):
         return 1.0
 
 
-LEVELS = [ClassicLevel(), StormLevel()]
+class CollectionRepository:
+    def __init__(self, items):
+        self._items = list(items)
+
+    def __getitem__(self, index):
+        return self._items[index]
+
+    def __len__(self):
+        return len(self._items)
+
+    def __iter__(self):
+        return iter(self._items)
+
+
+class LevelRepository(CollectionRepository):
+    def __init__(self):
+        super().__init__([ClassicLevel(), StormLevel()])
 
 
 class EnemyTypeBase:
@@ -159,237 +224,321 @@ class SniperType(EnemyTypeBase):
         return carrier.y > self.shoot_y_line and (lane_is_good or central_lane) and match.owner_hold_frames > 9
 
 
-ENEMY_TYPES_BY_ROLE = {
-    "GK": SweeperKeeperType(),
-    "DEF": DestroyerType(),
-    "MID": PlaymakerType(),
-    "WNG": SprinterType(),
-    "ST": SniperType(),
-}
+class EnemyTypeRegistry:
+    def __init__(self):
+        self._by_role = {
+            "GK": SweeperKeeperType(),
+            "DEF": DestroyerType(),
+            "MID": PlaymakerType(),
+            "WNG": SprinterType(),
+            "ST": SniperType(),
+        }
+
+    def __getitem__(self, role):
+        return self._by_role[role]
 
 
-SKINS = [
-    {
-        "name": "Classic Grass",
-        "pitch": (34, 139, 34),
-        "lines": (255, 255, 255),
-        "goal": (200, 200, 200),
-        "accent": (255, 204, 0),
-        "text": (255, 255, 255),
-    },
-    {
-        "name": "Neon Night",
-        "pitch": (19, 57, 46),
-        "lines": (120, 255, 232),
-        "goal": (246, 126, 40),
-        "accent": (255, 148, 63),
-        "text": (240, 255, 247),
-    },
-]
+class SkinTheme:
+    def __init__(self, name, pitch, lines, goal, accent, text):
+        self.name = name
+        self.pitch = pitch
+        self.lines = lines
+        self.goal = goal
+        self.accent = accent
+        self.text = text
+
+    def __getitem__(self, key):
+        return getattr(self, key)
 
 
-DIFFICULTIES = [
-    {
-        "name": "Casual",
-        "enemy_speed_mult": 0.9,
-        "my_speed_mult": 1.06,
-        "enemy_pass_adjust": 8,
-        "my_shot_power_bonus": 3,
-        "my_hold_bonus": -2,
-    },
-    {
-        "name": "Balanced",
-        "enemy_speed_mult": 1.0,
-        "my_speed_mult": 1.0,
-        "enemy_pass_adjust": 0,
-        "my_shot_power_bonus": 0,
-        "my_hold_bonus": 0,
-    },
-    {
-        "name": "Legend",
-        "enemy_speed_mult": 1.14,
-        "my_speed_mult": 0.96,
-        "enemy_pass_adjust": -8,
-        "my_shot_power_bonus": -1,
-        "my_hold_bonus": 3,
-    },
-]
-
-
-# --- VISUALS LOADER ---
-def safe_load(filename, size=None):
-    try:
-        img_path = PROJECT_ROOT / filename
-        img = pygame.image.load(str(img_path)).convert_alpha()
-        if size:
-            return pygame.transform.smoothscale(img, size)
-        return img
-    except Exception:
-        surf = pygame.Surface(size if size else (50, 50), pygame.SRCALPHA)
-        center = (size[0] // 2, size[1] // 2) if size else (25, 25)
-        radius = min(size[0], size[1]) // 2 - 2 if size else 20
-        pygame.draw.circle(surf, (200, 0, 0), center, radius)
-        return surf
-
-
-logos_filenames = {
-    "Real Madrid": "spain_real-madrid_256x256.football-logos.cc.png",
-    "Barcelona": "spain_barcelona_256x256.football-logos.cc.png",
-    "Manchester City": "england_manchester-city_256x256.football-logos.cc.png",
-    "Arsenal": "england_arsenal_64x64.football-logos.cc.png",
-    "Inter Milan": "italy_inter_256x256.football-logos.cc.png",
-    "Bayern Munich": "germany_bayern-munchen_256x256.football-logos.cc.png",
-    "Borussia Dortmund": "germany_borussia-dortmund_256x256.football-logos.cc.png",
-    "PSG": "france_paris-saint-germain_256x256.football-logos.cc.png",
-    "Marseille": "france_marseille_256x256.football-logos.cc.png",
-}
-
-TEAM_PROFILES = {
-    "Real Madrid": {
-        "kit_primary": (242, 242, 242),
-        "kit_secondary": (27, 47, 109),
-        "number_color": (20, 20, 20),
-        "players": {
-            "GK": {"name": "Thibaut Courtois", "number": 1},
-            "DF": {"name": "Antonio Rudiger", "number": 22},
-            "MID": {"name": "Jude Bellingham", "number": 5},
-            "WNG": {"name": "Rodrygo", "number": 11},
-            "FW": {"name": "Vinicius Junior", "number": 7},
-        },
-    },
-    "Barcelona": {
-        "kit_primary": (139, 29, 61),
-        "kit_secondary": (19, 68, 138),
-        "number_color": (255, 255, 255),
-        "players": {
-            "GK": {"name": "Marc-Andre ter Stegen", "number": 1},
-            "DF": {"name": "Ronald Araujo", "number": 4},
-            "MID": {"name": "Pedri", "number": 8},
-            "WNG": {"name": "Lamine Yamal", "number": 19},
-            "FW": {"name": "Robert Lewandowski", "number": 9},
-        },
-    },
-    "Manchester City": {
-        "kit_primary": (122, 190, 236),
-        "kit_secondary": (33, 60, 88),
-        "number_color": (12, 31, 47),
-        "players": {
-            "GK": {"name": "Ederson", "number": 31},
-            "DF": {"name": "Ruben Dias", "number": 3},
-            "MID": {"name": "Kevin De Bruyne", "number": 17},
-            "WNG": {"name": "Phil Foden", "number": 47},
-            "FW": {"name": "Erling Haaland", "number": 9},
-        },
-    },
-    "Arsenal": {
-        "kit_primary": (201, 34, 54),
-        "kit_secondary": (245, 245, 245),
-        "number_color": (255, 255, 255),
-        "players": {
-            "GK": {"name": "David Raya", "number": 22},
-            "DF": {"name": "William Saliba", "number": 2},
-            "MID": {"name": "Martin Odegaard", "number": 8},
-            "WNG": {"name": "Bukayo Saka", "number": 7},
-            "FW": {"name": "Kai Havertz", "number": 29},
-        },
-    },
-    "Inter Milan": {
-        "kit_primary": (16, 28, 71),
-        "kit_secondary": (51, 132, 235),
-        "number_color": (255, 255, 255),
-        "players": {
-            "GK": {"name": "Yann Sommer", "number": 1},
-            "DF": {"name": "Alessandro Bastoni", "number": 95},
-            "MID": {"name": "Nicolo Barella", "number": 23},
-            "WNG": {"name": "Marcus Thuram", "number": 9},
-            "FW": {"name": "Lautaro Martinez", "number": 10},
-        },
-    },
-    "Bayern Munich": {
-        "kit_primary": (198, 27, 48),
-        "kit_secondary": (255, 255, 255),
-        "number_color": (255, 255, 255),
-        "players": {
-            "GK": {"name": "Manuel Neuer", "number": 1},
-            "DF": {"name": "Dayot Upamecano", "number": 2},
-            "MID": {"name": "Jamal Musiala", "number": 42},
-            "WNG": {"name": "Michael Olise", "number": 17},
-            "FW": {"name": "Harry Kane", "number": 9},
-        },
-    },
-    "Borussia Dortmund": {
-        "kit_primary": (239, 205, 0),
-        "kit_secondary": (33, 33, 33),
-        "number_color": (15, 15, 15),
-        "players": {
-            "GK": {"name": "Gregor Kobel", "number": 1},
-            "DF": {"name": "Nico Schlotterbeck", "number": 4},
-            "MID": {"name": "Julian Brandt", "number": 10},
-            "WNG": {"name": "Karim Adeyemi", "number": 27},
-            "FW": {"name": "Serhou Guirassy", "number": 9},
-        },
-    },
-    "PSG": {
-        "kit_primary": (20, 38, 94),
-        "kit_secondary": (214, 33, 58),
-        "number_color": (255, 255, 255),
-        "players": {
-            "GK": {"name": "Gianluigi Donnarumma", "number": 99},
-            "DF": {"name": "Marquinhos", "number": 5},
-            "MID": {"name": "Vitinha", "number": 17},
-            "WNG": {"name": "Ousmane Dembele", "number": 10},
-            "FW": {"name": "Goncalo Ramos", "number": 9},
-        },
-    },
-    "Marseille": {
-        "kit_primary": (164, 216, 243),
-        "kit_secondary": (34, 71, 122),
-        "number_color": (21, 40, 68),
-        "players": {
-            "GK": {"name": "Geronimo Rulli", "number": 1},
-            "DF": {"name": "Leonardo Balerdi", "number": 5},
-            "MID": {"name": "Amine Harit", "number": 11},
-            "WNG": {"name": "Mason Greenwood", "number": 10},
-            "FW": {"name": "Elye Wahi", "number": 9},
-        },
-    },
-}
-
-DEFAULT_PLAYERS = {
-    "GK": {"name": "Goalkeeper", "number": 1},
-    "DF": {"name": "Defender", "number": 4},
-    "MID": {"name": "Midfielder", "number": 8},
-    "WNG": {"name": "Winger", "number": 11},
-    "FW": {"name": "Forward", "number": 9},
-}
-
-
-def build_teams_data():
-    teams = []
-    for name, file_name in logos_filenames.items():
-        profile = TEAM_PROFILES.get(name, {})
-        players = {}
-        for role in ("GK", "DF", "MID", "WNG", "FW"):
-            source = profile.get("players", {}).get(role, DEFAULT_PLAYERS[role])
-            players[role] = {"name": source["name"], "number": source["number"]}
-
-        teams.append(
-            {
-                "name": name,
-                "league": "ELITE LEAGUE",
-                "logo_menu": safe_load(file_name, (40, 40)),
-                "logo_field": safe_load(file_name, (25, 25)),
-                "kit_primary": profile.get("kit_primary", COLOR_PLAYER),
-                "kit_secondary": profile.get("kit_secondary", (255, 255, 255)),
-                "number_color": profile.get("number_color", (255, 255, 255)),
-                "players": players,
-            }
+class SkinRepository(CollectionRepository):
+    def __init__(self):
+        super().__init__(
+            [
+                SkinTheme(
+                    name="Classic Grass",
+                    pitch=(34, 139, 34),
+                    lines=(255, 255, 255),
+                    goal=(200, 200, 200),
+                    accent=(255, 204, 0),
+                    text=(255, 255, 255),
+                ),
+                SkinTheme(
+                    name="Neon Night",
+                    pitch=(19, 57, 46),
+                    lines=(120, 255, 232),
+                    goal=(246, 126, 40),
+                    accent=(255, 148, 63),
+                    text=(240, 255, 247),
+                ),
+            ]
         )
 
-    return teams
+
+class DifficultyPreset:
+    def __init__(
+        self,
+        name,
+        enemy_speed_mult,
+        my_speed_mult,
+        enemy_pass_adjust,
+        my_shot_power_bonus,
+        my_hold_bonus,
+    ):
+        self.name = name
+        self.enemy_speed_mult = enemy_speed_mult
+        self.my_speed_mult = my_speed_mult
+        self.enemy_pass_adjust = enemy_pass_adjust
+        self.my_shot_power_bonus = my_shot_power_bonus
+        self.my_hold_bonus = my_hold_bonus
+
+    def __getitem__(self, key):
+        return getattr(self, key)
 
 
-TEAMS_DATA = build_teams_data()
+class DifficultyRepository(CollectionRepository):
+    def __init__(self):
+        super().__init__(
+            [
+                DifficultyPreset(
+                    name="Casual",
+                    enemy_speed_mult=0.9,
+                    my_speed_mult=1.06,
+                    enemy_pass_adjust=8,
+                    my_shot_power_bonus=3,
+                    my_hold_bonus=-2,
+                ),
+                DifficultyPreset(
+                    name="Balanced",
+                    enemy_speed_mult=1.0,
+                    my_speed_mult=1.0,
+                    enemy_pass_adjust=0,
+                    my_shot_power_bonus=0,
+                    my_hold_bonus=0,
+                ),
+                DifficultyPreset(
+                    name="Legend",
+                    enemy_speed_mult=1.14,
+                    my_speed_mult=0.96,
+                    enemy_pass_adjust=-8,
+                    my_shot_power_bonus=-1,
+                    my_hold_bonus=3,
+                ),
+            ]
+        )
+
+
+class AssetLoader:
+    def __init__(self, project_root):
+        self.project_root = project_root
+
+    def load(self, filename, size=None):
+        try:
+            img_path = self.project_root / filename
+            img = pygame.image.load(str(img_path)).convert_alpha()
+            if size:
+                return pygame.transform.smoothscale(img, size)
+            return img
+        except Exception:
+            surf = pygame.Surface(size if size else (50, 50), pygame.SRCALPHA)
+            center = (size[0] // 2, size[1] // 2) if size else (25, 25)
+            radius = min(size[0], size[1]) // 2 - 2 if size else 20
+            pygame.draw.circle(surf, (200, 0, 0), center, radius)
+            return surf
+
+
+class TeamData:
+    def __init__(
+        self,
+        name,
+        league,
+        logo_menu,
+        logo_field,
+        kit_primary,
+        kit_secondary,
+        number_color,
+        players,
+    ):
+        self.name = name
+        self.league = league
+        self.logo_menu = logo_menu
+        self.logo_field = logo_field
+        self.kit_primary = kit_primary
+        self.kit_secondary = kit_secondary
+        self.number_color = number_color
+        self.players = players
+
+    def __getitem__(self, key):
+        return getattr(self, key)
+
+
+class TeamRepository(CollectionRepository):
+    def __init__(self, asset_loader=None):
+        self.asset_loader = asset_loader or AssetLoader(PROJECT_ROOT).load
+        self.default_players = {
+            "GK": {"name": "Goalkeeper", "number": 1},
+            "DF": {"name": "Defender", "number": 4},
+            "MID": {"name": "Midfielder", "number": 8},
+            "WNG": {"name": "Winger", "number": 11},
+            "FW": {"name": "Forward", "number": 9},
+        }
+        self._logos_filenames = {
+            "Real Madrid": "spain_real-madrid_256x256.football-logos.cc.png",
+            "Barcelona": "spain_barcelona_256x256.football-logos.cc.png",
+            "Manchester City": "england_manchester-city_256x256.football-logos.cc.png",
+            "Arsenal": "england_arsenal_64x64.football-logos.cc.png",
+            "Inter Milan": "italy_inter_256x256.football-logos.cc.png",
+            "Bayern Munich": "germany_bayern-munchen_256x256.football-logos.cc.png",
+            "Borussia Dortmund": "germany_borussia-dortmund_256x256.football-logos.cc.png",
+            "PSG": "france_paris-saint-germain_256x256.football-logos.cc.png",
+            "Marseille": "france_marseille_256x256.football-logos.cc.png",
+        }
+        self._team_profiles = {
+            "Real Madrid": {
+                "kit_primary": (242, 242, 242),
+                "kit_secondary": (27, 47, 109),
+                "number_color": (20, 20, 20),
+                "players": {
+                    "GK": {"name": "Thibaut Courtois", "number": 1},
+                    "DF": {"name": "Antonio Rudiger", "number": 22},
+                    "MID": {"name": "Jude Bellingham", "number": 5},
+                    "WNG": {"name": "Rodrygo", "number": 11},
+                    "FW": {"name": "Vinicius Junior", "number": 7},
+                },
+            },
+            "Barcelona": {
+                "kit_primary": (139, 29, 61),
+                "kit_secondary": (19, 68, 138),
+                "number_color": (255, 255, 255),
+                "players": {
+                    "GK": {"name": "Marc-Andre ter Stegen", "number": 1},
+                    "DF": {"name": "Ronald Araujo", "number": 4},
+                    "MID": {"name": "Pedri", "number": 8},
+                    "WNG": {"name": "Lamine Yamal", "number": 19},
+                    "FW": {"name": "Robert Lewandowski", "number": 9},
+                },
+            },
+            "Manchester City": {
+                "kit_primary": (122, 190, 236),
+                "kit_secondary": (33, 60, 88),
+                "number_color": (12, 31, 47),
+                "players": {
+                    "GK": {"name": "Ederson", "number": 31},
+                    "DF": {"name": "Ruben Dias", "number": 3},
+                    "MID": {"name": "Kevin De Bruyne", "number": 17},
+                    "WNG": {"name": "Phil Foden", "number": 47},
+                    "FW": {"name": "Erling Haaland", "number": 9},
+                },
+            },
+            "Arsenal": {
+                "kit_primary": (201, 34, 54),
+                "kit_secondary": (245, 245, 245),
+                "number_color": (255, 255, 255),
+                "players": {
+                    "GK": {"name": "David Raya", "number": 22},
+                    "DF": {"name": "William Saliba", "number": 2},
+                    "MID": {"name": "Martin Odegaard", "number": 8},
+                    "WNG": {"name": "Bukayo Saka", "number": 7},
+                    "FW": {"name": "Kai Havertz", "number": 29},
+                },
+            },
+            "Inter Milan": {
+                "kit_primary": (16, 28, 71),
+                "kit_secondary": (51, 132, 235),
+                "number_color": (255, 255, 255),
+                "players": {
+                    "GK": {"name": "Yann Sommer", "number": 1},
+                    "DF": {"name": "Alessandro Bastoni", "number": 95},
+                    "MID": {"name": "Nicolo Barella", "number": 23},
+                    "WNG": {"name": "Marcus Thuram", "number": 9},
+                    "FW": {"name": "Lautaro Martinez", "number": 10},
+                },
+            },
+            "Bayern Munich": {
+                "kit_primary": (198, 27, 48),
+                "kit_secondary": (255, 255, 255),
+                "number_color": (255, 255, 255),
+                "players": {
+                    "GK": {"name": "Manuel Neuer", "number": 1},
+                    "DF": {"name": "Dayot Upamecano", "number": 2},
+                    "MID": {"name": "Jamal Musiala", "number": 42},
+                    "WNG": {"name": "Michael Olise", "number": 17},
+                    "FW": {"name": "Harry Kane", "number": 9},
+                },
+            },
+            "Borussia Dortmund": {
+                "kit_primary": (239, 205, 0),
+                "kit_secondary": (33, 33, 33),
+                "number_color": (15, 15, 15),
+                "players": {
+                    "GK": {"name": "Gregor Kobel", "number": 1},
+                    "DF": {"name": "Nico Schlotterbeck", "number": 4},
+                    "MID": {"name": "Julian Brandt", "number": 10},
+                    "WNG": {"name": "Karim Adeyemi", "number": 27},
+                    "FW": {"name": "Serhou Guirassy", "number": 9},
+                },
+            },
+            "PSG": {
+                "kit_primary": (20, 38, 94),
+                "kit_secondary": (214, 33, 58),
+                "number_color": (255, 255, 255),
+                "players": {
+                    "GK": {"name": "Gianluigi Donnarumma", "number": 99},
+                    "DF": {"name": "Marquinhos", "number": 5},
+                    "MID": {"name": "Vitinha", "number": 17},
+                    "WNG": {"name": "Ousmane Dembele", "number": 10},
+                    "FW": {"name": "Goncalo Ramos", "number": 9},
+                },
+            },
+            "Marseille": {
+                "kit_primary": (164, 216, 243),
+                "kit_secondary": (34, 71, 122),
+                "number_color": (21, 40, 68),
+                "players": {
+                    "GK": {"name": "Geronimo Rulli", "number": 1},
+                    "DF": {"name": "Leonardo Balerdi", "number": 5},
+                    "MID": {"name": "Amine Harit", "number": 11},
+                    "WNG": {"name": "Mason Greenwood", "number": 10},
+                    "FW": {"name": "Elye Wahi", "number": 9},
+                },
+            },
+        }
+        super().__init__(self._build_teams_data())
+
+    def _build_teams_data(self):
+        teams = []
+        for name, file_name in self._logos_filenames.items():
+            profile = self._team_profiles.get(name, {})
+            players = {}
+            for role in ("GK", "DF", "MID", "WNG", "FW"):
+                source = profile.get("players", {}).get(role, self.default_players[role])
+                players[role] = {"name": source["name"], "number": source["number"]}
+
+            teams.append(
+                TeamData(
+                    name=name,
+                    league="ELITE LEAGUE",
+                    logo_menu=self.asset_loader(file_name, (40, 40)),
+                    logo_field=self.asset_loader(file_name, (25, 25)),
+                    kit_primary=profile.get("kit_primary", COLOR_PLAYER),
+                    kit_secondary=profile.get("kit_secondary", (255, 255, 255)),
+                    number_color=profile.get("number_color", (255, 255, 255)),
+                    players=players,
+                )
+            )
+
+        return teams
+
+
+class GameDataCatalog:
+    def __init__(self):
+        self.asset_loader = AssetLoader(PROJECT_ROOT)
+        self.levels = LevelRepository()
+        self.enemy_types = EnemyTypeRegistry()
+        self.skins = SkinRepository()
+        self.difficulties = DifficultyRepository()
+        self.teams = TeamRepository(asset_loader=self.asset_loader.load)
+        self.default_players = self.teams.default_players
 
 
 class TeamCard:
@@ -411,8 +560,9 @@ class TeamCard:
 
 
 class Menu:
-    def __init__(self):
-        self.cards = [TeamCard(data, idx) for idx, data in enumerate(TEAMS_DATA)]
+    def __init__(self, data_catalog):
+        self.data = data_catalog
+        self.cards = [TeamCard(data, idx) for idx, data in enumerate(self.data.teams)]
         self.my_idx = None
         self.opp_idx = None
         self.state = "SELECT YOUR TEAM"
@@ -420,6 +570,16 @@ class Menu:
         self.level_idx = 0
         self.skin_idx = 0
         self.difficulty_idx = 1
+        self.match_modes = [("AI", "VS AI"), ("PVP", "LOCAL 1V1 (TEST)")]
+        self.mode_idx = 0
+
+    @property
+    def match_mode(self):
+        return self.match_modes[self.mode_idx][0]
+
+    @property
+    def match_mode_label(self):
+        return self.match_modes[self.mode_idx][1]
 
     def handle_click(self, pos):
         for card in self.cards:
@@ -435,15 +595,19 @@ class Menu:
 
     def handle_key(self, key):
         if key == pygame.K_l:
-            self.level_idx = (self.level_idx + 1) % len(LEVELS)
+            self.level_idx = (self.level_idx + 1) % len(self.data.levels)
             return
 
         if key == pygame.K_s:
-            self.skin_idx = (self.skin_idx + 1) % len(SKINS)
+            self.skin_idx = (self.skin_idx + 1) % len(self.data.skins)
             return
 
         if key == pygame.K_d:
-            self.difficulty_idx = (self.difficulty_idx + 1) % len(DIFFICULTIES)
+            self.difficulty_idx = (self.difficulty_idx + 1) % len(self.data.difficulties)
+            return
+
+        if key == pygame.K_v:
+            self.mode_idx = (self.mode_idx + 1) % len(self.match_modes)
             return
 
     def draw(self, surface):
@@ -456,14 +620,15 @@ class Menu:
             mode = "MY" if card.index == self.my_idx else "OPP"
             card.draw(surface, card.index in (self.my_idx, self.opp_idx), mode)
 
-        level = LEVELS[self.level_idx]
-        skin = SKINS[self.skin_idx]
-        difficulty = DIFFICULTIES[self.difficulty_idx]
+        level = self.data.levels[self.level_idx]
+        skin = self.data.skins[self.skin_idx]
+        difficulty = self.data.difficulties[self.difficulty_idx]
 
         settings = [
             f"L - Level: {level.name}",
             f"S - Skin: {skin['name']}",
             f"D - Difficulty: {difficulty['name']}",
+            f"V - Mode: {self.match_mode_label}",
         ]
         for idx, line in enumerate(settings):
             info = font_sub.render(line, True, (215, 215, 215))
@@ -640,23 +805,34 @@ class Player:
 
 
 class Match:
-    def __init__(self, t1_idx, t2_idx, level_idx=0, skin_idx=0, difficulty_idx=1):
-        self.t1 = TEAMS_DATA[t1_idx]
-        self.t2 = TEAMS_DATA[t2_idx]
+    def __init__(
+        self,
+        data_catalog,
+        t1_idx,
+        t2_idx,
+        level_idx=0,
+        skin_idx=0,
+        difficulty_idx=1,
+        game_mode="AI",
+    ):
+        self.data = data_catalog
+        self.t1 = self.data.teams[t1_idx]
+        self.t2 = self.data.teams[t2_idx]
 
         self.level_idx = level_idx
         self.skin_idx = skin_idx
         self.difficulty_idx = difficulty_idx
+        self.game_mode = game_mode
 
-        self.level = LEVELS[level_idx]
-        self.skin = SKINS[skin_idx]
-        self.difficulty = DIFFICULTIES[difficulty_idx]
+        self.level = self.data.levels[level_idx]
+        self.skin = self.data.skins[skin_idx]
+        self.difficulty = self.data.difficulties[difficulty_idx]
 
         self.ball = Ball()
         self.ball.friction = self.level.ball_friction
 
         self.players, self.my_players, self.opp_players = self._create_lineups()
-        self.enemy_type_names = [ENEMY_TYPES_BY_ROLE[role].name for role in ("GK", "DEF", "MID", "WNG", "ST")]
+        self.enemy_type_names = [self.data.enemy_types[role].name for role in ("GK", "DEF", "MID", "WNG", "ST")]
 
         self.score_my = 0
         self.score_opp = 0
@@ -666,6 +842,7 @@ class Match:
         self.finish_text = ""
 
         self.drag = False
+        self.drag_owner_is_my = True
         self.paused = False
         self.show_aim_line = True
         self.show_hint = True
@@ -677,7 +854,11 @@ class Match:
         self.enemy_last_passer = None
         self.enemy_last_receiver = None
         self.last_owner = None
+        self.last_touch_player = None
         self.owner_hold_frames = 0
+        self.goal_banner_timer = 0
+        self.goal_banner_text = ""
+        self.goal_banner_team_is_my = True
 
         self.kickoff(my_team_starts=True)
 
@@ -702,7 +883,7 @@ class Match:
 
         my_players = []
         for role, roster_key, x, y, lane in my_layout:
-            player_data = my_roster.get(roster_key, DEFAULT_PLAYERS[roster_key])
+            player_data = my_roster.get(roster_key, self.data.default_players[roster_key])
             my_players.append(
                 Player(
                     x,
@@ -721,7 +902,7 @@ class Match:
 
         opp_players = []
         for role, roster_key, x, y, lane in opp_layout:
-            player_data = opp_roster.get(roster_key, DEFAULT_PLAYERS[roster_key])
+            player_data = opp_roster.get(roster_key, self.data.default_players[roster_key])
             opp_players.append(
                 Player(
                     x,
@@ -734,7 +915,7 @@ class Match:
                     lane,
                     player_data["name"],
                     player_data["number"],
-                    enemy_type=ENEMY_TYPES_BY_ROLE[role],
+                    enemy_type=self.data.enemy_types[role],
                 )
             )
 
@@ -841,6 +1022,7 @@ class Match:
 
         self.ball.reset()
         self.drag = False
+        self.drag_owner_is_my = True
         self.steal_cooldown = 0
         self.enemy_pass_cooldown = 0
         self.enemy_last_passer = None
@@ -860,10 +1042,14 @@ class Match:
         self.ball.vel_y = 0.0
         self.possession_lock = max(self.possession_lock, lock_frames)
         self.last_owner = player
+        self.last_touch_player = player
         self.owner_hold_frames = 0
 
     def kick_ball(self, tx, ty, max_power=20):
+        kicker = self.ball.owner
         self.ball.kick(tx, ty, max_power=max_power)
+        if kicker is not None:
+            self.last_touch_player = kicker
         self.possession_lock = max(self.possession_lock, 8)
 
     def user_kick(self, tx, ty):
@@ -881,7 +1067,7 @@ class Match:
             self.show_hint = not self.show_hint
 
     def can_unlock_next_level(self):
-        return self.finished and self.score_my > self.score_opp and self.level_idx < len(LEVELS) - 1
+        return self.finished and self.score_my > self.score_opp and self.level_idx < len(self.data.levels) - 1
 
     def select_chaser(self, team, team_has_ball):
         if team_has_ball:
@@ -1153,16 +1339,28 @@ class Match:
         self.ai_cooldown = 8
 
     def score_goal(self, side):
+        scorer = self.last_touch_player
+
         if side == "MY":
             self.score_my += 1
+            self.goal_banner_team_is_my = True
             self.kickoff(my_team_starts=False)
         else:
             self.score_opp += 1
+            self.goal_banner_team_is_my = False
             self.kickoff(my_team_starts=True)
+
+        scorer_name = scorer.short_name if scorer is not None else "Unknown player"
+        self.goal_banner_text = f"{scorer_name} scored!"
+        self.goal_banner_timer = int(1.8 * FPS)
         self.ai_cooldown = 0
 
     def update(self):
         if self.finished or self.paused:
+            return
+
+        if self.goal_banner_timer > 0:
+            self.goal_banner_timer -= 1
             return
 
         self.time_left = max(0.0, self.time_left - 1.0 / FPS)
@@ -1231,7 +1429,13 @@ class Match:
             dribble_y = max(70, owner.y - 55)
             owner.move_towards(dribble_x, dribble_y, speed_mult=0.68 * self.movement_modifier(owner))
         elif owner and not owner.is_my:
-            self.enemy_carrier_ai(owner)
+            if self.game_mode == "PVP":
+                if not self.drag:
+                    dribble_x = WIDTH // 2 + owner.lane * 52
+                    dribble_y = min(HEIGHT - 70, owner.y + 55)
+                    owner.move_towards(dribble_x, dribble_y, speed_mult=0.68 * self.movement_modifier(owner))
+            else:
+                self.enemy_carrier_ai(owner)
 
         self.resolve_player_overlaps()
 
@@ -1291,7 +1495,7 @@ class Match:
             player.draw(surface)
         self.ball.draw(surface)
 
-        if self.drag and self.ball.owner and self.ball.owner.is_my and self.show_aim_line:
+        if self.drag and self.ball.owner and self.show_aim_line:
             start = (int(self.ball.x), int(self.ball.y))
             pygame.draw.line(surface, accent_color, start, pygame.mouse.get_pos(), 2)
 
@@ -1303,12 +1507,16 @@ class Match:
         timer_surface = font_name.render(f"{sec // 60}:{sec % 60:02d}", True, accent_color)
         surface.blit(timer_surface, (WIDTH // 2 - timer_surface.get_width() // 2, 48))
 
-        meta = f"Level: {self.level.name} | Skin: {self.skin['name']} | Difficulty: {self.difficulty['name']}"
+        mode_label = "Local 1v1" if self.game_mode == "PVP" else "Vs AI"
+        meta = f"Mode: {mode_label} | Level: {self.level.name} | Skin: {self.skin['name']} | Difficulty: {self.difficulty['name']}"
         meta_surface = font_sub.render(meta, True, text_color)
         surface.blit(meta_surface, (WIDTH // 2 - meta_surface.get_width() // 2, 70))
 
         if self.show_hint:
-            hint = "LMB hold/release: pass-shoot | P or ESC: pause | M: menu (from pause)"
+            if self.game_mode == "PVP":
+                hint = "P1 LMB hold/release | P2 RMB hold/release | P/ESC pause | M menu (pause)"
+            else:
+                hint = "LMB hold/release: pass-shoot | P or ESC: pause | M: menu (from pause)"
             hint_surface = font_sub.render(hint, True, (230, 230, 230))
             surface.blit(hint_surface, (WIDTH // 2 - hint_surface.get_width() // 2, HEIGHT - 30))
 
@@ -1324,6 +1532,7 @@ class Match:
                 "P / ESC - resume",
                 "M - main menu",
                 "R - restart match",
+                f"Mode: {'LOCAL 1V1' if self.game_mode == 'PVP' else 'VS AI'}",
                 f"A - aim line: {'ON' if self.show_aim_line else 'OFF'}",
                 f"H - hints: {'ON' if self.show_hint else 'OFF'}",
                 "Enemy archetypes:",
@@ -1348,101 +1557,144 @@ class Match:
                 next_level_surface = font_sub.render("N = unlock next level", True, text_color)
                 surface.blit(next_level_surface, (WIDTH // 2 - next_level_surface.get_width() // 2, HEIGHT // 2 + 42))
 
+        if self.goal_banner_timer > 0 and not self.finished:
+            overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            if self.goal_banner_team_is_my:
+                overlay.fill((16, 82, 166, 220))
+            else:
+                overlay.fill((168, 38, 38, 220))
+            surface.blit(overlay, (0, 0))
+
+            goal_surface = font_goal.render(self.goal_banner_text, True, (255, 255, 255))
+            score_line = f"{self.t1['name']} {self.score_my} - {self.score_opp} {self.t2['name']}"
+            score_surface = font_goal_sub.render(score_line, True, (245, 245, 245))
+
+            surface.blit(goal_surface, (WIDTH // 2 - goal_surface.get_width() // 2, HEIGHT // 2 - 46))
+            surface.blit(score_surface, (WIDTH // 2 - score_surface.get_width() // 2, HEIGHT // 2 + 24))
+
+
+class GameApp:
+    def __init__(self, context):
+        self.context = context
+        self.data = GameDataCatalog()
+        self.clock = pygame.time.Clock()
+        self.menu = Menu(self.data)
+        self.match = None
+        self.state = "MENU"
+
+    def _start_match(self):
+        self.match = Match(
+            self.data,
+            self.menu.my_idx,
+            self.menu.opp_idx,
+            level_idx=self.menu.level_idx,
+            skin_idx=self.menu.skin_idx,
+            difficulty_idx=self.menu.difficulty_idx,
+            game_mode=self.menu.match_mode,
+        )
+        self.state = "MATCH"
+
+    def _handle_menu_event(self, event):
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            self.menu.handle_click(event.pos)
+
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_SPACE and self.menu.my_idx is not None and self.menu.opp_idx is not None:
+                self._start_match()
+            else:
+                self.menu.handle_key(event.key)
+
+    def _handle_match_event(self, event):
+        if self.match is None:
+            return
+
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                if self.match.finished:
+                    self.state = "MENU"
+                else:
+                    self.match.toggle_pause()
+
+            elif event.key == pygame.K_p and not self.match.finished:
+                self.match.toggle_pause()
+
+            elif event.key == pygame.K_m and self.match.paused:
+                self.match.paused = False
+                self.state = "MENU"
+
+            elif event.key == pygame.K_r and (self.match.finished or self.match.paused):
+                self._start_match()
+
+            elif event.key == pygame.K_n and self.match.can_unlock_next_level():
+                self.menu.level_idx = min(self.menu.level_idx + 1, len(self.data.levels) - 1)
+                self._start_match()
+
+            elif self.match.paused and event.key in (pygame.K_a, pygame.K_h):
+                self.match.handle_pause_setting(event.key)
+
+        if (
+            event.type == pygame.MOUSEBUTTONDOWN
+            and not self.match.finished
+            and not self.match.paused
+            and self.match.ball.owner
+        ):
+            owner_is_my = self.match.ball.owner.is_my
+            can_start_my_drag = event.button == 1 and owner_is_my
+            can_start_opp_drag = event.button == 3 and (not owner_is_my) and self.match.game_mode == "PVP"
+            if can_start_my_drag or can_start_opp_drag:
+                self.match.drag = True
+                self.match.drag_owner_is_my = owner_is_my
+
+        if (
+            event.type == pygame.MOUSEBUTTONUP
+            and self.match.drag
+            and not self.match.paused
+        ):
+            releasing_my_drag = event.button == 1 and self.match.drag_owner_is_my
+            releasing_opp_drag = event.button == 3 and not self.match.drag_owner_is_my
+            if releasing_my_drag or releasing_opp_drag:
+                self.match.user_kick(*event.pos)
+                self.match.drag = False
+
+    def _handle_event(self, event):
+        if event.type == pygame.QUIT:
+            pygame.quit()
+            return False
+
+        if self.state == "MENU":
+            self._handle_menu_event(event)
+        elif self.state == "MATCH":
+            self._handle_match_event(event)
+
+        return True
+
+    def _draw(self):
+        if self.state == "MENU":
+            self.menu.draw(self.context.screen)
+        else:
+            self.match.update()
+            self.match.draw(self.context.screen)
+
+        pygame.display.flip()
+        self.clock.tick(FPS)
+
+    def run(self):
+        running = True
+        while running:
+            for event in pygame.event.get():
+                running = self._handle_event(event)
+                if not running:
+                    break
+
+            if not running:
+                break
+
+            self._draw()
+
 
 # --- MAIN LOOP ---
 def main():
-    clock = pygame.time.Clock()
-    menu = Menu()
-    match = None
-    state = "MENU"
-
-    while True:
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                pygame.quit()
-                return
-
-            if state == "MENU":
-                if event.type == pygame.MOUSEBUTTONDOWN:
-                    menu.handle_click(event.pos)
-
-                if event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_SPACE and menu.my_idx is not None and menu.opp_idx is not None:
-                        match = Match(
-                            menu.my_idx,
-                            menu.opp_idx,
-                            level_idx=menu.level_idx,
-                            skin_idx=menu.skin_idx,
-                            difficulty_idx=menu.difficulty_idx,
-                        )
-                        state = "MATCH"
-                    else:
-                        menu.handle_key(event.key)
-
-            elif state == "MATCH":
-                if event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_ESCAPE:
-                        if match.finished:
-                            state = "MENU"
-                        else:
-                            match.toggle_pause()
-
-                    elif event.key == pygame.K_p and not match.finished:
-                        match.toggle_pause()
-
-                    elif event.key == pygame.K_m and match.paused:
-                        match.paused = False
-                        state = "MENU"
-
-                    elif event.key == pygame.K_r and (match.finished or match.paused):
-                        match = Match(
-                            menu.my_idx,
-                            menu.opp_idx,
-                            level_idx=menu.level_idx,
-                            skin_idx=menu.skin_idx,
-                            difficulty_idx=menu.difficulty_idx,
-                        )
-
-                    elif event.key == pygame.K_n and match.can_unlock_next_level():
-                        menu.level_idx = min(menu.level_idx + 1, len(LEVELS) - 1)
-                        match = Match(
-                            menu.my_idx,
-                            menu.opp_idx,
-                            level_idx=menu.level_idx,
-                            skin_idx=menu.skin_idx,
-                            difficulty_idx=menu.difficulty_idx,
-                        )
-
-                    elif match.paused and event.key in (pygame.K_a, pygame.K_h):
-                        match.handle_pause_setting(event.key)
-
-                if (
-                    event.type == pygame.MOUSEBUTTONDOWN
-                    and event.button == 1
-                    and not match.finished
-                    and not match.paused
-                    and match.ball.owner
-                    and match.ball.owner.is_my
-                ):
-                    match.drag = True
-
-                if (
-                    event.type == pygame.MOUSEBUTTONUP
-                    and event.button == 1
-                    and match.drag
-                    and not match.paused
-                ):
-                    match.user_kick(*event.pos)
-                    match.drag = False
-
-        if state == "MENU":
-            menu.draw(screen)
-        else:
-            match.update()
-            match.draw(screen)
-
-        pygame.display.flip()
-        clock.tick(FPS)
+    GameApp(CTX).run()
 
 
 if __name__ == "__main__":
