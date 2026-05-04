@@ -3,6 +3,17 @@ from pathlib import Path
 
 import pygame
 
+from game.wsc_datapack import (
+    build_club_rosters,
+    club_logo_file,
+    datapack_status_message,
+    find_roster_file,
+    get_datapack_root,
+    is_datapack_installed,
+    kit_colors_from_id,
+    load_clubs_ordered,
+)
+
 
 class GameSettings:
     def __init__(self):
@@ -334,7 +345,8 @@ class AssetLoader:
 
     def load(self, filename, size=None):
         try:
-            img_path = self.project_root / filename
+            p = Path(filename)
+            img_path = p if p.is_absolute() else self.project_root / p
             img = pygame.image.load(str(img_path)).convert_alpha()
             if size:
                 return pygame.transform.smoothscale(img, size)
@@ -358,6 +370,12 @@ class TeamData:
         kit_secondary,
         number_color,
         players,
+        lineup_11=None,
+        bench=None,
+        squad=None,
+        *,
+        logo_rel_path=None,
+        asset_loader_fn=None,
     ):
         self.name = name
         self.league = league
@@ -367,6 +385,18 @@ class TeamData:
         self.kit_secondary = kit_secondary
         self.number_color = number_color
         self.players = players
+        self.lineup_11 = lineup_11 or []
+        self.bench = bench or []
+        self.squad = squad or []
+        self._logo_rel_path = logo_rel_path
+        self._asset_loader_fn = asset_loader_fn
+
+    def ensure_logos(self):
+        if self.logo_menu is not None:
+            return
+        if self._logo_rel_path and self._asset_loader_fn:
+            self.logo_menu = self._asset_loader_fn(self._logo_rel_path, (40, 40))
+            self.logo_field = self._asset_loader_fn(self._logo_rel_path, (25, 25))
 
     def __getitem__(self, key):
         return getattr(self, key)
@@ -382,6 +412,19 @@ class TeamRepository(CollectionRepository):
             "WNG": {"name": "Winger", "number": 11},
             "FW": {"name": "Forward", "number": 9},
         }
+        if is_datapack_installed(PROJECT_ROOT):
+            teams = self._build_teams_from_datapack()
+            root = get_datapack_root(PROJECT_ROOT)
+            print(f"[WSC] datapack OK — {len(teams)} klubu, zdroj: {root}", flush=True)
+            super().__init__(teams)
+            return
+
+        print(
+            "[WSC] datapack NE — pouze 9 vychozich tymu. Dej sem clubs.csv + settings.csv: "
+            "testing2wsc/data/wsc_datapack_v78/ NEBO nech slozku v Downloads/pro_datapack_v78 "
+            "NEBO nastav WSC_DATAPACK_DIR na cestu k datapacku.",
+            flush=True,
+        )
         self._logos_filenames = {
             "Real Madrid": "spain_real-madrid_256x256.football-logos.cc.png",
             "Barcelona": "spain_barcelona_256x256.football-logos.cc.png",
@@ -505,6 +548,42 @@ class TeamRepository(CollectionRepository):
         }
         super().__init__(self._build_teams_data())
 
+    def _build_teams_from_datapack(self):
+        rows = load_clubs_ordered(PROJECT_ROOT)
+        roster_by_club = build_club_rosters(PROJECT_ROOT, rows)
+        print(
+            f"[WSC] real rosters mapped: {len(roster_by_club)}/{len(rows)} clubs",
+            flush=True,
+        )
+        teams = []
+        for club_id, name in rows:
+            rel = club_logo_file(PROJECT_ROOT, club_id)
+            kp, ks, kn = kit_colors_from_id(club_id)
+            payload = roster_by_club.get(club_id, {})
+            role_players = payload.get("players", {})
+            players = {}
+            for role in ("GK", "DF", "MID", "WNG", "FW"):
+                source = role_players.get(role, self.default_players[role])
+                players[role] = {"name": source["name"], "number": source["number"]}
+            teams.append(
+                TeamData(
+                    name=name,
+                    league="WSC datapack",
+                    logo_menu=None,
+                    logo_field=None,
+                    kit_primary=kp,
+                    kit_secondary=ks,
+                    number_color=kn,
+                    players=players,
+                    lineup_11=payload.get("lineup_11", []),
+                    bench=payload.get("bench", []),
+                    squad=payload.get("squad", []),
+                    logo_rel_path=rel,
+                    asset_loader_fn=self.asset_loader,
+                )
+            )
+        return teams
+
     def _build_teams_data(self):
         teams = []
         for name, file_name in self._logos_filenames.items():
@@ -524,6 +603,27 @@ class TeamRepository(CollectionRepository):
                     kit_secondary=profile.get("kit_secondary", (255, 255, 255)),
                     number_color=profile.get("number_color", (255, 255, 255)),
                     players=players,
+                    lineup_11=[
+                        {"name": players["GK"]["name"], "number": players["GK"]["number"], "overall": 0, "roles": ["GK"]},
+                        {"name": players["DF"]["name"], "number": players["DF"]["number"], "overall": 0, "roles": ["DF"]},
+                        {"name": players["DF"]["name"], "number": players["DF"]["number"], "overall": 0, "roles": ["DF"]},
+                        {"name": players["DF"]["name"], "number": players["DF"]["number"], "overall": 0, "roles": ["DF"]},
+                        {"name": players["DF"]["name"], "number": players["DF"]["number"], "overall": 0, "roles": ["DF"]},
+                        {"name": players["MID"]["name"], "number": players["MID"]["number"], "overall": 0, "roles": ["MID"]},
+                        {"name": players["MID"]["name"], "number": players["MID"]["number"], "overall": 0, "roles": ["MID"]},
+                        {"name": players["MID"]["name"], "number": players["MID"]["number"], "overall": 0, "roles": ["MID"]},
+                        {"name": players["WNG"]["name"], "number": players["WNG"]["number"], "overall": 0, "roles": ["WNG"]},
+                        {"name": players["WNG"]["name"], "number": players["WNG"]["number"], "overall": 0, "roles": ["WNG"]},
+                        {"name": players["FW"]["name"], "number": players["FW"]["number"], "overall": 0, "roles": ["FW"]},
+                    ],
+                    bench=[],
+                    squad=[
+                        {"name": players["GK"]["name"], "number": players["GK"]["number"], "overall": 0, "roles": ["GK"]},
+                        {"name": players["DF"]["name"], "number": players["DF"]["number"], "overall": 0, "roles": ["DF"]},
+                        {"name": players["MID"]["name"], "number": players["MID"]["number"], "overall": 0, "roles": ["MID"]},
+                        {"name": players["WNG"]["name"], "number": players["WNG"]["number"], "overall": 0, "roles": ["WNG"]},
+                        {"name": players["FW"]["name"], "number": players["FW"]["number"], "overall": 0, "roles": ["FW"]},
+                    ],
                 )
             )
 
@@ -547,7 +647,12 @@ class TeamCard:
         self.index = index
         self.rect = pygame.Rect(100, 80 + index * 60, 400, 50)
 
-    def draw(self, surface, is_selected, mode):
+    def draw(self, surface, is_selected, mode, clip_y_range=None):
+        if clip_y_range is not None:
+            y_top, y_bottom = clip_y_range
+            if self.rect.bottom <= y_top or self.rect.top >= y_bottom:
+                return
+        self.data.ensure_logos()
         bg = COLOR_PLAYER if is_selected and mode == "MY" else COLOR_ENEMY if is_selected else COLOR_CARD
         pygame.draw.rect(surface, bg, self.rect, border_radius=8)
         surface.blit(self.data["logo_menu"], (self.rect.x + 10, self.rect.y + 5))
@@ -560,12 +665,34 @@ class TeamCard:
 
 
 class Menu:
+    MENU_TEAM_TOP = 152
+    MENU_TEAM_BOTTOM = 628
+    TEAM_ROW_H = 60
+    SEARCH_X = 100
+    SEARCH_Y = 106
+    SEARCH_W = 400
+    SEARCH_H = 34
+
     def __init__(self, data_catalog):
         self.data = data_catalog
         self.cards = [TeamCard(data, idx) for idx, data in enumerate(self.data.teams)]
+        self.filtered_cards = list(self.cards)
         self.my_idx = None
         self.opp_idx = None
         self.state = "SELECT YOUR TEAM"
+        self.team_scroll_px = 0.0
+        self.search_query = ""
+        self.search_active = False
+        self.scrollbar_dragging = False
+        self.scrollbar_drag_offset = 0
+        self.roster_detail_open = False
+        self.roster_scroll_px = 0.0
+        self.roster_search_query = ""
+        self.roster_search_active = False
+        self.my_lineup_team_idx = None
+        self.opp_lineup_team_idx = None
+        self.my_lineup_override = []
+        self.opp_lineup_override = []
 
         self.level_idx = 0
         self.skin_idx = 0
@@ -581,8 +708,267 @@ class Menu:
     def match_mode_label(self):
         return self.match_modes[self.mode_idx][1]
 
-    def handle_click(self, pos):
-        for card in self.cards:
+    def _player_key(self, player):
+        return (player.get("name", ""), int(player.get("number", 0)))
+
+    def _active_team_index(self):
+        idx = self.my_idx
+        if idx is None:
+            idx = self.opp_idx
+        if idx is not None and 0 <= idx < len(self.cards):
+            return idx
+        if self.filtered_cards:
+            return self.filtered_cards[0].index
+        if self.cards:
+            return self.cards[0].index
+        return None
+
+    def _team_players_for_index(self, idx):
+        if idx is None or idx < 0 or idx >= len(self.cards):
+            return []
+        data = self.cards[idx].data
+        if data.squad:
+            return list(data.squad)
+        return [
+            {"name": p["name"], "number": p["number"], "overall": 0, "roles": [role]}
+            for role, p in data.players.items()
+        ]
+
+    def _lineup_defaults_for_index(self, idx):
+        if idx is None or idx < 0 or idx >= len(self.cards):
+            return []
+        data = self.cards[idx].data
+        base = data.lineup_11 if data.lineup_11 else self._team_players_for_index(idx)
+        return [self._player_key(p) for p in base[:11]]
+
+    def _ensure_side_lineup(self, side):
+        if side == "MY":
+            target_idx = self.my_idx
+            if target_idx is None:
+                self.my_lineup_team_idx = None
+                self.my_lineup_override = []
+                return
+            if self.my_lineup_team_idx != target_idx or not self.my_lineup_override:
+                self.my_lineup_team_idx = target_idx
+                self.my_lineup_override = self._lineup_defaults_for_index(target_idx)
+            return
+
+        target_idx = self.opp_idx
+        if target_idx is None:
+            self.opp_lineup_team_idx = None
+            self.opp_lineup_override = []
+            return
+        if self.opp_lineup_team_idx != target_idx or not self.opp_lineup_override:
+            self.opp_lineup_team_idx = target_idx
+            self.opp_lineup_override = self._lineup_defaults_for_index(target_idx)
+
+    def _active_team(self):
+        idx = self._active_team_index()
+        if idx is not None:
+            return self.cards[idx].data
+        return None
+
+    def _active_team_squad(self):
+        return self._team_players_for_index(self._active_team_index())
+
+    def _roster_panel_rect(self):
+        return pygame.Rect(45, 92, WIDTH - 90, HEIGHT - 180)
+
+    def _roster_close_rect(self):
+        panel = self._roster_panel_rect()
+        return pygame.Rect(panel.right - 44, panel.y + 8, 32, 24)
+
+    def _roster_search_rect(self):
+        panel = self._roster_panel_rect()
+        return pygame.Rect(panel.x + 14, panel.y + 64, panel.width - 34, 30)
+
+    def _roster_list_rect(self):
+        panel = self._roster_panel_rect()
+        return pygame.Rect(panel.x + 14, panel.y + 102, panel.width - 34, panel.height - 116)
+
+    def _filter_players(self, players):
+        q = self.roster_search_query.strip().lower()
+        if not q:
+            return list(players)
+        out = []
+        for p in players:
+            name = str(p.get("name", "")).lower()
+            roles = "/".join(p.get("roles", [])).lower()
+            num = str(p.get("number", ""))
+            if q in name or q in roles or q in num:
+                out.append(p)
+        return out
+
+    def _active_team_sections(self):
+        team = self._active_team()
+        if team is None:
+            return [], [], []
+
+        lineup = list(team.lineup_11) if team.lineup_11 else []
+        bench = list(team.bench) if team.bench else []
+        squad = self._active_team_squad()
+
+        used = {self._player_key(p) for p in lineup}
+        used.update(self._player_key(p) for p in bench)
+        reserve = [p for p in squad if self._player_key(p) not in used]
+
+        return (
+            self._filter_players(lineup),
+            self._filter_players(bench),
+            self._filter_players(reserve),
+        )
+
+    def _roster_content_height(self):
+        lineup, bench, reserve = self._active_team_sections()
+        sections = [("Starting XI", lineup), ("Bench", bench), ("Reserve", reserve)]
+        h = 0
+        for _, players in sections:
+            h += 24  # section header
+            h += len(players) * 22
+            h += 8
+        return h
+
+    def _roster_row_hit_player(self, pos):
+        list_rect = self._roster_list_rect()
+        if not list_rect.collidepoint(pos):
+            return None
+        lineup, bench, reserve = self._active_team_sections()
+        sections = [lineup, bench, reserve]
+        row_h = 22
+        y = list_rect.y - int(self.roster_scroll_px)
+        for players in sections:
+            y += 24
+            for player in players:
+                row_rect = pygame.Rect(list_rect.x, y, list_rect.width, row_h)
+                if row_rect.collidepoint(pos):
+                    return player
+                y += row_h
+            y += 8
+        return None
+
+    def _side_state(self, side):
+        if side == "MY":
+            return self.my_idx, self.my_lineup_team_idx, self.my_lineup_override
+        return self.opp_idx, self.opp_lineup_team_idx, self.opp_lineup_override
+
+    def _set_side_override(self, side, keys):
+        if side == "MY":
+            self.my_lineup_override = keys
+        else:
+            self.opp_lineup_override = keys
+
+    def _toggle_player_for_side(self, side, player):
+        team_idx, side_team_idx, keys = self._side_state(side)
+        active_idx = self._active_team_index()
+        if team_idx is None or active_idx is None:
+            return
+        if team_idx != active_idx:
+            return
+        if side_team_idx != team_idx:
+            self._ensure_side_lineup(side)
+            _, _, keys = self._side_state(side)
+
+        key = self._player_key(player)
+        keys = list(keys)
+        if key in keys:
+            keys.remove(key)
+        else:
+            keys.append(key)
+            if len(keys) > 11:
+                keys = keys[-11:]
+        self._set_side_override(side, keys)
+
+    def roster_scroll_max(self):
+        panel_h = self._roster_list_rect().height
+        total_h = self._roster_content_height()
+        return max(0.0, float(total_h - panel_h))
+
+    def handle_roster_wheel(self, dy):
+        self.roster_scroll_px -= dy * 44
+        self.roster_scroll_px = max(0.0, min(self.roster_scroll_max(), self.roster_scroll_px))
+
+    def _refresh_filtered_cards(self):
+        q = self.search_query.strip().lower()
+        if not q:
+            self.filtered_cards = list(self.cards)
+        else:
+            self.filtered_cards = [card for card in self.cards if q in card.data["name"].lower()]
+        self.team_scroll_px = max(0.0, min(self.team_scroll_max(), self.team_scroll_px))
+
+    def team_scroll_max(self):
+        area = self.MENU_TEAM_BOTTOM - self.MENU_TEAM_TOP
+        total = len(self.filtered_cards) * self.TEAM_ROW_H
+        return max(0, float(total - area))
+
+    def _scrollbar_geometry(self):
+        smax = self.team_scroll_max()
+        if smax <= 0:
+            return None
+        bar_x = WIDTH - 14
+        bar_top = self.MENU_TEAM_TOP + 4
+        bar_h = self.MENU_TEAM_BOTTOM - self.MENU_TEAM_TOP - 8
+        area_vis = self.MENU_TEAM_BOTTOM - self.MENU_TEAM_TOP
+        total_h = max(1, len(self.filtered_cards) * self.TEAM_ROW_H)
+        thumb_h = max(24, min(bar_h, int(bar_h * (area_vis / total_h))))
+        tmax = max(1, bar_h - thumb_h)
+        ty = bar_top + int((self.team_scroll_px / smax) * tmax)
+        return pygame.Rect(bar_x, bar_top, 8, bar_h), pygame.Rect(bar_x, ty, 8, thumb_h)
+
+    def _layout_team_cards(self):
+        y0 = self.MENU_TEAM_TOP
+        for visual_idx, card in enumerate(self.filtered_cards):
+            top = y0 + visual_idx * self.TEAM_ROW_H - self.team_scroll_px
+            card.rect = pygame.Rect(100, int(top), 400, 50)
+
+    def handle_wheel(self, dy):
+        if self.roster_detail_open:
+            self.handle_roster_wheel(dy)
+            return
+        self.team_scroll_px -= dy * 55
+        self.team_scroll_px = max(0.0, min(self.team_scroll_max(), self.team_scroll_px))
+
+    def handle_mouse_down(self, pos, button):
+        if self.roster_detail_open:
+            if button == 1:
+                close_rect = self._roster_close_rect()
+                search_rect = self._roster_search_rect()
+                if close_rect.collidepoint(pos):
+                    self.roster_detail_open = False
+                    self.roster_search_active = False
+                    return
+                if search_rect.collidepoint(pos):
+                    self.roster_search_active = True
+                    return
+                self.roster_search_active = False
+            if button in (1, 3):
+                player = self._roster_row_hit_player(pos)
+                if player is not None:
+                    side = "MY" if button == 1 else "OPP"
+                    self._toggle_player_for_side(side, player)
+            return
+
+        search_rect = pygame.Rect(self.SEARCH_X, self.SEARCH_Y, self.SEARCH_W, self.SEARCH_H)
+        if button == 1 and search_rect.collidepoint(pos):
+            self.search_active = True
+            return
+        if button == 1:
+            self.search_active = False
+
+        if button != 1:
+            return
+
+        geom = self._scrollbar_geometry()
+        if geom is not None:
+            _, thumb_rect = geom
+            if thumb_rect.collidepoint(pos):
+                self.scrollbar_dragging = True
+                self.scrollbar_drag_offset = pos[1] - thumb_rect.y
+                return
+
+        self._layout_team_cards()
+        if not (self.MENU_TEAM_TOP <= pos[1] <= self.MENU_TEAM_BOTTOM):
+            return
+        for card in self.filtered_cards:
             if card.rect.collidepoint(pos):
                 if self.my_idx == card.index:
                     self.my_idx, self.opp_idx, self.state = None, None, "SELECT YOUR TEAM"
@@ -592,23 +978,216 @@ class Menu:
                     self.my_idx, self.state = card.index, "SELECT OPPONENT"
                 elif self.opp_idx is None:
                     self.opp_idx, self.state = card.index, "READY?"
+                self._ensure_side_lineup("MY")
+                self._ensure_side_lineup("OPP")
+                return
+
+    def handle_mouse_up(self, button):
+        if button == 1:
+            self.scrollbar_dragging = False
+
+    def handle_mouse_motion(self, pos):
+        if not self.scrollbar_dragging:
+            return
+        geom = self._scrollbar_geometry()
+        if geom is None:
+            self.scrollbar_dragging = False
+            return
+        bar_rect, thumb_rect = geom
+        smax = self.team_scroll_max()
+        tmax = max(1, bar_rect.height - thumb_rect.height)
+        thumb_y = pos[1] - self.scrollbar_drag_offset
+        thumb_y = max(bar_rect.y, min(bar_rect.y + tmax, thumb_y))
+        ratio = (thumb_y - bar_rect.y) / tmax
+        self.team_scroll_px = ratio * smax
+
+    def handle_text_input(self, event):
+        target = None
+        if self.roster_detail_open and self.roster_search_active:
+            target = "roster"
+        elif self.search_active:
+            target = "clubs"
+        else:
+            return False
+
+        if event.key == pygame.K_ESCAPE:
+            if target == "roster":
+                self.roster_search_active = False
+            else:
+                self.search_active = False
+            return True
+
+        if event.key == pygame.K_BACKSPACE:
+            if target == "roster":
+                if self.roster_search_query:
+                    self.roster_search_query = self.roster_search_query[:-1]
+                    self.roster_scroll_px = 0.0
+            else:
+                if self.search_query:
+                    self.search_query = self.search_query[:-1]
+                    self._refresh_filtered_cards()
+            return True
+
+        if event.key == pygame.K_RETURN:
+            if target == "roster":
+                self.roster_search_active = False
+            else:
+                self.search_active = False
+            return True
+
+        ch = getattr(event, "unicode", "")
+        if ch and ch.isprintable():
+            if target == "roster":
+                self.roster_search_query += ch
+                self.roster_scroll_px = 0.0
+            else:
+                self.search_query += ch
+                self._refresh_filtered_cards()
+            return True
+        return False
 
     def handle_key(self, key):
+        if key == pygame.K_TAB:
+            self.roster_detail_open = not self.roster_detail_open
+            if not self.roster_detail_open:
+                self.roster_search_active = False
+            return
+
+        if self.roster_detail_open:
+            if key == pygame.K_PAGEUP:
+                self.handle_roster_wheel(3)
+            elif key == pygame.K_PAGEDOWN:
+                self.handle_roster_wheel(-3)
+            elif key == pygame.K_UP:
+                self.handle_roster_wheel(1)
+            elif key == pygame.K_DOWN:
+                self.handle_roster_wheel(-1)
+            elif key == pygame.K_HOME:
+                self.roster_scroll_px = 0.0
+            elif key == pygame.K_END:
+                self.roster_scroll_px = self.roster_scroll_max()
+            elif key == pygame.K_ESCAPE:
+                self.roster_detail_open = False
+                self.roster_search_active = False
+            return
+
         if key == pygame.K_l:
             self.level_idx = (self.level_idx + 1) % len(self.data.levels)
             return
-
         if key == pygame.K_s:
             self.skin_idx = (self.skin_idx + 1) % len(self.data.skins)
             return
-
         if key == pygame.K_d:
             self.difficulty_idx = (self.difficulty_idx + 1) % len(self.data.difficulties)
             return
-
         if key == pygame.K_v:
             self.mode_idx = (self.mode_idx + 1) % len(self.match_modes)
             return
+        if key == pygame.K_PAGEUP:
+            self.handle_wheel(3)
+            return
+        if key == pygame.K_PAGEDOWN:
+            self.handle_wheel(-3)
+            return
+        if key == pygame.K_HOME:
+            self.team_scroll_px = 0.0
+            return
+        if key == pygame.K_END:
+            self.team_scroll_px = self.team_scroll_max()
+            return
+
+    def _draw_roster_detail(self, surface):
+        if not self.roster_detail_open:
+            return
+
+        team = self._active_team()
+        if team is None:
+            return
+        lineup, bench, reserve = self._active_team_sections()
+
+        overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 175))
+        surface.blit(overlay, (0, 0))
+
+        panel = self._roster_panel_rect()
+        pygame.draw.rect(surface, (22, 28, 36), panel, border_radius=10)
+        pygame.draw.rect(surface, (90, 104, 124), panel, width=2, border_radius=10)
+
+        title = font_name.render(f"{team['name']} - full roster", True, COLOR_TEXT)
+        surface.blit(title, (panel.x + 14, panel.y + 12))
+        note = font_sub.render(
+            "TAB/ESC close | wheel scroll | LMB add/remove Team1 | RMB add/remove Team2",
+            True,
+            (180, 188, 200),
+        )
+        surface.blit(note, (panel.x + 14, panel.y + 34))
+
+        close_rect = self._roster_close_rect()
+        pygame.draw.rect(surface, (70, 36, 36), close_rect, border_radius=5)
+        surface.blit(font_sub.render("X", True, (255, 220, 220)), (close_rect.x + 11, close_rect.y + 5))
+
+        search_rect = self._roster_search_rect()
+        search_bg = (32, 38, 48)
+        search_border = COLOR_ACCENT if self.roster_search_active else (95, 105, 120)
+        pygame.draw.rect(surface, search_bg, search_rect, border_radius=7)
+        pygame.draw.rect(surface, search_border, search_rect, width=2, border_radius=7)
+        roster_search_text = self.roster_search_query if self.roster_search_query else "search player..."
+        roster_search_color = COLOR_TEXT if self.roster_search_query else (145, 150, 160)
+        rs_surf = font_sub.render(roster_search_text, True, roster_search_color)
+        surface.blit(rs_surf, (search_rect.x + 10, search_rect.y + 7))
+
+        total_visible = len(lineup) + len(bench) + len(reserve)
+        total_all = len(self._active_team_squad())
+        visible_label = f"{total_visible} / {total_all}"
+        visible_surf = font_sub.render(visible_label, True, (170, 175, 185))
+        surface.blit(visible_surf, (search_rect.right - visible_surf.get_width() - 10, search_rect.y + 7))
+        self._ensure_side_lineup("MY")
+        self._ensure_side_lineup("OPP")
+        my_keys = set(self.my_lineup_override)
+        opp_keys = set(self.opp_lineup_override)
+
+        list_rect = self._roster_list_rect()
+        old_clip = surface.get_clip()
+        surface.set_clip(list_rect)
+
+        row_h = 22
+        y = list_rect.y - int(self.roster_scroll_px)
+        sections = [("Starting XI", lineup), ("Bench", bench), ("Reserve", reserve)]
+        running_index = 1
+        for sec_name, players in sections:
+            hdr = font_sub.render(f"{sec_name} ({len(players)})", True, (235, 205, 120))
+            surface.blit(hdr, (list_rect.x + 4, y))
+            y += 24
+            for player in players:
+                num = player.get("number", 0)
+                name = player.get("name", "Unknown")
+                ovr = player.get("overall", 0)
+                roles = "/".join(player.get("roles", []))
+                pkey = self._player_key(player)
+                marks = []
+                if pkey in my_keys:
+                    marks.append("T1")
+                if pkey in opp_keys:
+                    marks.append("T2")
+                mark_txt = f"[{'/'.join(marks)}] " if marks else ""
+                line = f"{running_index:>2}. {mark_txt}#{num:<2} {name}  [{roles}]  OVR {ovr}"
+                col = (232, 232, 232) if running_index % 2 == 0 else (198, 208, 220)
+                line_surf = font_sub.render(line, True, col)
+                surface.blit(line_surf, (list_rect.x + 4, y))
+                y += row_h
+                running_index += 1
+            y += 8
+
+        surface.set_clip(old_clip)
+
+        smax = self.roster_scroll_max()
+        if smax > 0:
+            bar_rect = pygame.Rect(panel.right - 14, list_rect.y, 6, list_rect.height)
+            pygame.draw.rect(surface, (58, 64, 74), bar_rect, border_radius=3)
+            thumb_h = max(26, int(bar_rect.height * (list_rect.height / max(1, total_visible * row_h))))
+            tmax = max(1, bar_rect.height - thumb_h)
+            thumb_y = bar_rect.y + int((self.roster_scroll_px / smax) * tmax)
+            pygame.draw.rect(surface, (140, 155, 176), (bar_rect.x, thumb_y, 6, thumb_h), border_radius=3)
 
     def draw(self, surface):
         surface.fill(COLOR_BG)
@@ -616,9 +1195,51 @@ class Menu:
         title_surf = font_title.render(self.state, True, COLOR_TEXT)
         surface.blit(title_surf, (WIDTH // 2 - title_surf.get_width() // 2, 25))
 
-        for card in self.cards:
+        status = datapack_status_message(PROJECT_ROOT, len(self.cards))
+        if len(status) > 92:
+            status = status[:89] + "..."
+        status_surf = font_sub.render(status, True, (130, 135, 145))
+        surface.blit(status_surf, (12, 56))
+        roster_src = find_roster_file(PROJECT_ROOT)
+        roster_msg = f"Roster source: {roster_src}" if roster_src else "Roster source: none (fallback names)"
+        if len(roster_msg) > 92:
+            roster_msg = roster_msg[:89] + "..."
+        roster_surf = font_sub.render(roster_msg, True, (130, 135, 145))
+        surface.blit(roster_surf, (12, 72))
+
+        search_rect = pygame.Rect(self.SEARCH_X, self.SEARCH_Y, self.SEARCH_W, self.SEARCH_H)
+        search_bg = (32, 38, 48)
+        search_border = COLOR_ACCENT if self.search_active else (95, 105, 120)
+        pygame.draw.rect(surface, search_bg, search_rect, border_radius=8)
+        pygame.draw.rect(surface, search_border, search_rect, width=2, border_radius=8)
+        search_text = self.search_query if self.search_query else "search club..."
+        search_color = COLOR_TEXT if self.search_query else (145, 150, 160)
+        search_surf = font_sub.render(search_text, True, search_color)
+        surface.blit(search_surf, (search_rect.x + 10, search_rect.y + 8))
+
+        count_label = f"{len(self.filtered_cards)} / {len(self.cards)}"
+        count_surf = font_sub.render(count_label, True, (170, 175, 185))
+        surface.blit(count_surf, (search_rect.right - count_surf.get_width() - 10, search_rect.y + 8))
+
+        if self.team_scroll_max() > 0:
+            hint = font_sub.render("Scroll / PgUp / PgDn / Home / End", True, (160, 160, 170))
+            surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 110))
+
+        self._layout_team_cards()
+        clip = pygame.Rect(0, self.MENU_TEAM_TOP, WIDTH, self.MENU_TEAM_BOTTOM - self.MENU_TEAM_TOP)
+        old_clip = surface.get_clip()
+        surface.set_clip(clip)
+        clip_y = (self.MENU_TEAM_TOP, self.MENU_TEAM_BOTTOM)
+        for card in self.filtered_cards:
             mode = "MY" if card.index == self.my_idx else "OPP"
-            card.draw(surface, card.index in (self.my_idx, self.opp_idx), mode)
+            card.draw(surface, card.index in (self.my_idx, self.opp_idx), mode, clip_y_range=clip_y)
+        surface.set_clip(old_clip)
+
+        geom = self._scrollbar_geometry()
+        if geom is not None:
+            bar_rect, thumb_rect = geom
+            pygame.draw.rect(surface, (55, 60, 70), bar_rect, border_radius=3)
+            pygame.draw.rect(surface, (130, 140, 160), thumb_rect, border_radius=3)
 
         level = self.data.levels[self.level_idx]
         skin = self.data.skins[self.skin_idx]
@@ -629,21 +1250,24 @@ class Menu:
             f"S - Skin: {skin['name']}",
             f"D - Difficulty: {difficulty['name']}",
             f"V - Mode: {self.match_mode_label}",
+            "TAB - Club detail (set starters: LMB Team1 / RMB Team2)",
         ]
         for idx, line in enumerate(settings):
             info = font_sub.render(line, True, (215, 215, 215))
-            surface.blit(info, (40, 670 + idx * 20))
+            surface.blit(info, (40, 650 + idx * 20))
 
         desc = font_sub.render(level.description, True, (180, 180, 180))
-        surface.blit(desc, (40, 735))
+        surface.blit(desc, (40, 758))
 
         enemy_line = "Enemy types: Sweeper Keeper, Destroyer, Playmaker, Sprinter, Sniper"
         enemy_surface = font_sub.render(enemy_line, True, (188, 188, 188))
-        surface.blit(enemy_surface, (WIDTH // 2 - enemy_surface.get_width() // 2, 760))
+        surface.blit(enemy_surface, (WIDTH // 2 - enemy_surface.get_width() // 2, 780))
 
         if self.my_idx is not None and self.opp_idx is not None:
             txt = font_title.render("PRESS SPACE TO KICK OFF", True, COLOR_ACCENT)
             surface.blit(txt, (WIDTH // 2 - txt.get_width() // 2, 800))
+
+        self._draw_roster_detail(surface)
 
 
 class Ball:
@@ -814,10 +1438,14 @@ class Match:
         skin_idx=0,
         difficulty_idx=1,
         game_mode="AI",
+        my_lineup_override=None,
+        opp_lineup_override=None,
     ):
         self.data = data_catalog
         self.t1 = self.data.teams[t1_idx]
         self.t2 = self.data.teams[t2_idx]
+        self.t1.ensure_logos()
+        self.t2.ensure_logos()
 
         self.level_idx = level_idx
         self.skin_idx = skin_idx
@@ -827,6 +1455,8 @@ class Match:
         self.level = self.data.levels[level_idx]
         self.skin = self.data.skins[skin_idx]
         self.difficulty = self.data.difficulties[difficulty_idx]
+        self.my_lineup_override = list(my_lineup_override or [])
+        self.opp_lineup_override = list(opp_lineup_override or [])
 
         self.ball = Ball()
         self.ball.friction = self.level.ball_friction
@@ -865,25 +1495,47 @@ class Match:
     def _create_lineups(self):
         my_roster = self.t1["players"]
         opp_roster = self.t2["players"]
+        my_lineup = self._resolve_lineup(self.t1, self.my_lineup_override)
+        opp_lineup = self._resolve_lineup(self.t2, self.opp_lineup_override)
 
+        # 4-3-3
         my_layout = [
             ("GK", "GK", WIDTH // 2, HEIGHT - 88, 0),
-            ("DEF", "DF", WIDTH // 2 - 120, HEIGHT - 255, -1),
-            ("MID", "MID", WIDTH // 2 + 110, HEIGHT - 360, 1),
-            ("WNG", "WNG", WIDTH // 2 - 165, HEIGHT - 455, -2),
-            ("ST", "FW", WIDTH // 2, HEIGHT - 545, 0),
+            ("DEF", "DF", WIDTH // 2 - 150, HEIGHT - 210, -3),
+            ("DEF", "DF", WIDTH // 2 - 48, HEIGHT - 240, -1),
+            ("DEF", "DF", WIDTH // 2 + 48, HEIGHT - 240, 1),
+            ("DEF", "DF", WIDTH // 2 + 150, HEIGHT - 210, 3),
+            ("MID", "MID", WIDTH // 2 - 128, HEIGHT - 350, -2),
+            ("MID", "MID", WIDTH // 2, HEIGHT - 372, 0),
+            ("MID", "MID", WIDTH // 2 + 128, HEIGHT - 350, 2),
+            ("WNG", "WNG", WIDTH // 2 - 178, HEIGHT - 486, -3),
+            ("WNG", "WNG", WIDTH // 2 + 178, HEIGHT - 486, 3),
+            ("ST", "FW", WIDTH // 2, HEIGHT - 560, 0),
         ]
         opp_layout = [
             ("GK", "GK", WIDTH // 2, 88, 0),
-            ("DEF", "DF", WIDTH // 2 + 120, 255, 1),
-            ("MID", "MID", WIDTH // 2 - 110, 360, -1),
-            ("WNG", "WNG", WIDTH // 2 + 165, 455, 2),
-            ("ST", "FW", WIDTH // 2, 545, 0),
+            ("DEF", "DF", WIDTH // 2 + 150, 210, 3),
+            ("DEF", "DF", WIDTH // 2 + 48, 240, 1),
+            ("DEF", "DF", WIDTH // 2 - 48, 240, -1),
+            ("DEF", "DF", WIDTH // 2 - 150, 210, -3),
+            ("MID", "MID", WIDTH // 2 + 128, 350, 2),
+            ("MID", "MID", WIDTH // 2, 372, 0),
+            ("MID", "MID", WIDTH // 2 - 128, 350, -2),
+            ("WNG", "WNG", WIDTH // 2 + 178, 486, 3),
+            ("WNG", "WNG", WIDTH // 2 - 178, 486, -3),
+            ("ST", "FW", WIDTH // 2, 560, 0),
         ]
 
         my_players = []
-        for role, roster_key, x, y, lane in my_layout:
-            player_data = my_roster.get(roster_key, self.data.default_players[roster_key])
+        for idx, (role, roster_key, x, y, lane) in enumerate(my_layout):
+            if idx < len(my_lineup):
+                lineup_entry = my_lineup[idx]
+                player_data = {
+                    "name": lineup_entry.get("name", self.data.default_players[roster_key]["name"]),
+                    "number": lineup_entry.get("number", self.data.default_players[roster_key]["number"]),
+                }
+            else:
+                player_data = my_roster.get(roster_key, self.data.default_players[roster_key])
             my_players.append(
                 Player(
                     x,
@@ -901,8 +1553,15 @@ class Match:
             )
 
         opp_players = []
-        for role, roster_key, x, y, lane in opp_layout:
-            player_data = opp_roster.get(roster_key, self.data.default_players[roster_key])
+        for idx, (role, roster_key, x, y, lane) in enumerate(opp_layout):
+            if idx < len(opp_lineup):
+                lineup_entry = opp_lineup[idx]
+                player_data = {
+                    "name": lineup_entry.get("name", self.data.default_players[roster_key]["name"]),
+                    "number": lineup_entry.get("number", self.data.default_players[roster_key]["number"]),
+                }
+            else:
+                player_data = opp_roster.get(roster_key, self.data.default_players[roster_key])
             opp_players.append(
                 Player(
                     x,
@@ -920,6 +1579,45 @@ class Match:
             )
 
         return my_players + opp_players, my_players, opp_players
+
+    def _resolve_lineup(self, team_data, override_keys):
+        squad = list(team_data["squad"]) if team_data["squad"] else list(team_data["lineup_11"])
+        if not squad:
+            return []
+        by_key = {(p.get("name", ""), int(p.get("number", 0))): p for p in squad}
+        lineup = []
+        used = set()
+        for key in override_keys or []:
+            p = by_key.get(tuple(key))
+            if p is None:
+                continue
+            pkey = (p.get("name", ""), int(p.get("number", 0)))
+            if pkey in used:
+                continue
+            lineup.append(p)
+            used.add(pkey)
+            if len(lineup) >= 11:
+                break
+        if len(lineup) < 11:
+            base = list(team_data["lineup_11"]) if team_data["lineup_11"] else squad
+            for p in base:
+                pkey = (p.get("name", ""), int(p.get("number", 0)))
+                if pkey in used:
+                    continue
+                lineup.append(p)
+                used.add(pkey)
+                if len(lineup) >= 11:
+                    break
+        if len(lineup) < 11:
+            for p in squad:
+                pkey = (p.get("name", ""), int(p.get("number", 0)))
+                if pkey in used:
+                    continue
+                lineup.append(p)
+                used.add(pkey)
+                if len(lineup) >= 11:
+                    break
+        return lineup[:11]
 
     def _find_role(self, team, role):
         for player in team:
@@ -1583,6 +2281,8 @@ class GameApp:
         self.state = "MENU"
 
     def _start_match(self):
+        self.menu._ensure_side_lineup("MY")
+        self.menu._ensure_side_lineup("OPP")
         self.match = Match(
             self.data,
             self.menu.my_idx,
@@ -1591,15 +2291,38 @@ class GameApp:
             skin_idx=self.menu.skin_idx,
             difficulty_idx=self.menu.difficulty_idx,
             game_mode=self.menu.match_mode,
+            my_lineup_override=self.menu.my_lineup_override,
+            opp_lineup_override=self.menu.opp_lineup_override,
         )
         self.state = "MATCH"
 
     def _handle_menu_event(self, event):
+        if event.type == pygame.MOUSEWHEEL:
+            dy = getattr(event, "y", 0)
+            if dy != 0:
+                self.menu.handle_wheel(dy)
+
         if event.type == pygame.MOUSEBUTTONDOWN:
-            self.menu.handle_click(event.pos)
+            # Wheel-up/down can arrive as button 4/5 on some systems; ignore for selection.
+            if event.button in (1, 2, 3):
+                self.menu.handle_mouse_down(event.pos, event.button)
+
+        if event.type == pygame.MOUSEBUTTONUP:
+            if event.button in (1, 2, 3):
+                self.menu.handle_mouse_up(event.button)
+
+        if event.type == pygame.MOUSEMOTION:
+            self.menu.handle_mouse_motion(event.pos)
 
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_SPACE and self.menu.my_idx is not None and self.menu.opp_idx is not None:
+            if self.menu.handle_text_input(event):
+                return
+            if (
+                event.key == pygame.K_SPACE
+                and not self.menu.roster_detail_open
+                and self.menu.my_idx is not None
+                and self.menu.opp_idx is not None
+            ):
                 self._start_match()
             else:
                 self.menu.handle_key(event.key)
