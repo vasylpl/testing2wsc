@@ -136,14 +136,23 @@ DEFAULT_PLAYERS = {
 }
 
 
-def safe_load(filename, size=None):
-    try:
-        img_path = PROJECT_ROOT / filename
-        img = pygame.image.load(str(img_path)).convert_alpha()
-        if size:
-            return pygame.transform.smoothscale(img, size)
-        return img
-    except Exception:
+class AssetLoader:
+    """Loads images for the game and creates a visible fallback if an asset is missing."""
+
+    def __init__(self, project_root=PROJECT_ROOT):
+        self.project_root = project_root
+
+    def load_image(self, filename, size=None):
+        try:
+            img_path = self.project_root / filename
+            img = pygame.image.load(str(img_path)).convert_alpha()
+            if size:
+                return pygame.transform.smoothscale(img, size)
+            return img
+        except Exception:
+            return self._fallback_surface(size)
+
+    def _fallback_surface(self, size=None):
         surf = pygame.Surface(size if size else (50, 50), pygame.SRCALPHA)
         center = (size[0] // 2, size[1] // 2) if size else (25, 25)
         radius = min(size[0], size[1]) // 2 - 2 if size else 20
@@ -151,26 +160,35 @@ def safe_load(filename, size=None):
         return surf
 
 
-def build_teams_data():
-    teams = []
-    for name, file_name in LOGOS_FILENAMES.items():
+class TeamRepository:
+    """Builds team data objects used by the menu and match."""
+
+    def __init__(self, asset_loader):
+        self.asset_loader = asset_loader
+
+    def build_all(self):
+        teams = []
+        for name, file_name in LOGOS_FILENAMES.items():
+            teams.append(self._build_team(name, file_name))
+        return teams
+
+    def _build_team(self, name, file_name):
         profile = TEAM_PROFILES.get(name, {})
+        players = self._build_players(profile)
+        return {
+            "name": name,
+            "league": "ELITE LEAGUE",
+            "logo_menu": self.asset_loader.load_image(file_name, (40, 40)),
+            "logo_field": self.asset_loader.load_image(file_name, (25, 25)),
+            "kit_primary": profile.get("kit_primary", COLOR_PLAYER),
+            "kit_secondary": profile.get("kit_secondary", (255, 255, 255)),
+            "number_color": profile.get("number_color", (255, 255, 255)),
+            "players": players,
+        }
+
+    def _build_players(self, profile):
         players = {}
         for role in ("GK", "DF", "MID", "WNG", "FW"):
             source = profile.get("players", {}).get(role, DEFAULT_PLAYERS[role])
             players[role] = {"name": source["name"], "number": source["number"]}
-
-        teams.append(
-            {
-                "name": name,
-                "league": "ELITE LEAGUE",
-                "logo_menu": safe_load(file_name, (40, 40)),
-                "logo_field": safe_load(file_name, (25, 25)),
-                "kit_primary": profile.get("kit_primary", COLOR_PLAYER),
-                "kit_secondary": profile.get("kit_secondary", (255, 255, 255)),
-                "number_color": profile.get("number_color", (255, 255, 255)),
-                "players": players,
-            }
-        )
-
-    return teams
+        return players

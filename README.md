@@ -40,7 +40,7 @@ Ctvrtletni projekt (kategorie Hra) v Python + Pygame.
 |   |-- match.py              # logika zapasu a herni pravidla
 |   |-- menu.py               # menu a vyber tymu/nastaveni
 |   |-- options.py            # skiny a obtiznosti
-|   `-- resources.py          # nacitani assetu a data tymu
+|   `-- resources.py          # AssetLoader a TeamRepository pro assety/data tymu
 |-- docs/
 |   `-- project_structure_map.md
 |-- build/
@@ -94,6 +94,7 @@ Kazdy typ ma odlisne rozhodovani (shoot/pass/dribble), tlak a rychlost.
 - `Menu` a `TeamCard` se staraji jen o vyber tymu, levelu, skinu a obtiznosti.
 - `Match` je hlavni objekt zapasu. Drzi hrace, mic, skore, cas, pauzu a vola AI.
 - `Ball` a `Player` jsou herni entity s vlastnim stavem a metodami pro pohyb/vykresleni.
+- `AssetLoader` nacita obrazky a `TeamRepository` sklada tymova data pro menu a zapas.
 - `LevelBase` ma spolecne API levelu. `ClassicLevel` a `StormLevel` meni fyziku a rychlost bez zmeny kodu v `Match`.
 - `EnemyTypeBase` ma spolecne API enemy AI. Pet potomku meni rozhodovani pri strele, nahravce a driblingu.
 - Polymorfismus je hlavne v metodach `apply_ball_effects()`, `movement_modifier()`, `should_shoot()` a `dribble_target()`.

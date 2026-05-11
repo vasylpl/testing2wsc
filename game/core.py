@@ -5,7 +5,7 @@ from .fonts import FontBook
 from .levels import LEVELS
 from .match import Match
 from .menu import Menu
-from .resources import build_teams_data
+from .resources import AssetLoader, TeamRepository
 
 
 class GameApplication:
@@ -18,7 +18,8 @@ class GameApplication:
 
         self.clock = pygame.time.Clock()
         self.fonts = FontBook()
-        self.teams_data = build_teams_data()
+        self.asset_loader = AssetLoader()
+        self.teams_data = TeamRepository(self.asset_loader).build_all()
         self.menu = Menu(self.teams_data, self.fonts)
         self.match = None
         self.state = "MENU"

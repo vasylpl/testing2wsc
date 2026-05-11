@@ -19,7 +19,8 @@
   - Obsahuje datove konfigurace skinu a obtiznosti.
 
 - `game/resources.py`
-  - Nacita loga a sklada data tymu.
+  - Obsahuje `AssetLoader` a `TeamRepository`.
+  - Nacita loga a sklada data tymu pro menu a zapas.
 
 - `game/levels.py`
   - Obsahuje dedicnost levelu.
@@ -41,6 +42,14 @@
   - Hlavni aplikacni objekt.
   - Vytvari okno, fonty, menu a zapas.
   - Deleguje udalosti do `Menu` nebo `Match`.
+
+- `AssetLoader`
+  - Objekt pro nacitani obrazku.
+  - Pokud soubor chybi, vytvori nahradni obrazek, aby hra nespadla.
+
+- `TeamRepository`
+  - Objekt pro sestaveni dat vsech tymu.
+  - Oddeluje data tymu od logiky menu a zapasu.
 
 - `LevelBase`
   - Zakladni API pro levely.
@@ -104,6 +113,8 @@
 ## Textove UML schema
 ```
 GameApplication
+  |- AssetLoader
+  |- TeamRepository
   |- Menu --> TeamCard
   `- Match --> Ball
           |-> Player (my)
