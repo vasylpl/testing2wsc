@@ -31,7 +31,16 @@ Ctvrtletni projekt (kategorie Hra) v Python + Pygame.
 |-- soccer_game.py            # launcher
 |-- game/
 |   |-- __init__.py
-|   `-- core.py               # hlavni OOP logika hry
+|   |-- config.py             # konstanty okna, hriste a barev
+|   |-- core.py               # pygame aplikace a hlavni stavovy loop
+|   |-- enemies.py            # polymorfni enemy AI archetypy
+|   |-- entities.py           # herni entity Ball a Player
+|   |-- fonts.py              # trida FontBook pro sdilene fonty
+|   |-- levels.py             # polymorfni levely
+|   |-- match.py              # logika zapasu a herni pravidla
+|   |-- menu.py               # menu a vyber tymu/nastaveni
+|   |-- options.py            # skiny a obtiznosti
+|   `-- resources.py          # nacitani assetu a data tymu
 |-- docs/
 |   `-- project_structure_map.md
 |-- build/
@@ -79,6 +88,15 @@ Ctvrtletni projekt (kategorie Hra) v Python + Pygame.
 - `Sniper` (ST)
 
 Kazdy typ ma odlisne rozhodovani (shoot/pass/dribble), tlak a rychlost.
+
+## Jak popsat OOP u obhajoby
+- `GameApplication` ridi aplikaci, inicializuje Pygame a prepina mezi menu a zapasem.
+- `Menu` a `TeamCard` se staraji jen o vyber tymu, levelu, skinu a obtiznosti.
+- `Match` je hlavni objekt zapasu. Drzi hrace, mic, skore, cas, pauzu a vola AI.
+- `Ball` a `Player` jsou herni entity s vlastnim stavem a metodami pro pohyb/vykresleni.
+- `LevelBase` ma spolecne API levelu. `ClassicLevel` a `StormLevel` meni fyziku a rychlost bez zmeny kodu v `Match`.
+- `EnemyTypeBase` ma spolecne API enemy AI. Pet potomku meni rozhodovani pri strele, nahravce a driblingu.
+- Polymorfismus je hlavne v metodach `apply_ball_effects()`, `movement_modifier()`, `should_shoot()` a `dribble_target()`.
 
 ## Spusteni projektu
 ```powershell

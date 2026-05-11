@@ -1,0 +1,19 @@
+from pathlib import Path
+
+WIDTH = 600
+HEIGHT = 900
+FPS = 60
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+PITCH_MARGIN = 15
+GOAL_WIDTH = 90
+GOAL_LEFT = WIDTH // 2 - GOAL_WIDTH // 2
+GOAL_RIGHT = WIDTH // 2 + GOAL_WIDTH // 2
+
+COLOR_BG = (10, 15, 20)
+COLOR_CARD = (30, 40, 50, 220)
+COLOR_TEXT = (255, 255, 255)
+COLOR_ACCENT = (255, 204, 0)
+COLOR_PLAYER = (0, 150, 255)
+COLOR_ENEMY = (255, 50, 50)
